@@ -1,0 +1,362 @@
+Met de programma's Assembler en Linker kan men op de Amiga programma's
+voor de C64 maken. Dit gaat als volgt in zijn werk:
+
+1. Eerst wordt het machinetaal-programma via een text-editor ingevoerd.
+   Dit wordt met de toevoeging '.asm' weggeschreven.
+2. Met Assembler wordt dit programma geassembleerd. Er ontstaat nu een
+   file met de toevoeging '.obj'.
+3. Met Linker wordt dit programma gelinkt tot een (op de C64) uitvoerbaar
+   programma.
+4. Dit programma wordt via een conversie-programma overgezet op een
+   diskette van 1541 formaat.
+
+Assembler
+---------
+
+De syntax van Assembler is als volgt:
+
+	Assembler Prog.asm
+
+De source-code van het programma 'Prog' zal nu worden geassembleerd. Dit
+zal gebeuren in 2 stappen (Pass1 en Pass2). Als er tijdens het
+assembleren fouten worden geconstateerd zal dit onder vermelding van het
+regelnummer worden weergegeven.
+
+In de source-code kan men op elke plaats commentaar toevoegen door het
+commentaar vooraf te laten gaan door het ; teken. Als een regel begint
+met een teken anders dan een punt, spatie of tab wordt aangenomen dat dit
+een label is. Een label eindigt met een : of een spatie (of tab). Hierna
+volgt de instructie. De instructie kan een 6510-instructie, een directive
+(aanwijzing voor de assembler) of een macro-instructie zijn. Een
+directive begint met een punt, gevolgd door een lettercode. Bij
+6510-instructie en directives wordt geen onderscheid gemaakt tussen
+hoofdletters en kleine letters, bij macro-instructies wel.
+
+Enkele voorbeelden van 6510-instructies:
+	lda	#1	;immediate
+	asl		;accumulator
+	asl	a	;accumulator
+	tax		;implied
+	lda	adres	;absolute of zeropage (indien adres<256)
+	lda	adres,x	;absolute/zeropage,x
+	lda	adres,y	;absolute/zeropage,y
+	lda	(ptr),y	;indirect indexed
+	lda	(ptr,x)	;indexed indirect
+	jmp	(vctr)	;absolute indirect
+	beq	skip	;relative
+	beq	*+5	;relative (sla 5 bytes over exclusief de 2 bytes
+					van de instructie zelf)
+
+Verder zijn er nog 8 speciale instructies:
+	jcc	Jump on Carry Clear
+	jcs	Jump on Carry Set
+	jeq	Jump on Result Zero
+	jne	Jump on Result not Zero
+	jpl	Jump on Result Plus
+	jmi	Jump on Result Minus
+	jvc	Jump on Overflow Clear
+	jvs	Jump on Overflow Set
+
+Voorbeeld:
+	jeq	skip
+
+	wordt:
+
+	beq	skip
+
+	of
+
+	bne	verder
+	jmp	skip
+verder:
+
+Het programma heeft uitgebreide rekenfaciliteiten:
+( ... )	of { ... }	Haakjes. Gebruik { en } indien ( en ) verwarring
+			met indirecte adressering zouden kunnen veroorzaken.
++	Optellen
+-	Aftrekken (of negatief maken)
+*	Vermenigvuldigen
+/	Delen
+\	Modulus (restwaarde)
+!	NOT
+&	AND
+|	OR
+^	EXCLUSIVE-OR
+$a9b3	Hexadecimaal
+%10011	Binair
+5294	Decimaal
+'a',"a"	ASCII-code
+Label	Waarde van een label
+=	Gelijk. Levert -1 als waar, 0 als niet waar.
+>	Groter dan
+<	Kleiner dan
+>=,=>	Groter dan of gelijk aan
+<=,=<	Kleiner dan of gelijk aan
+<>,><	Ongelijk aan
+<<	Bits naar links schuiven (dus 18<<3 levert 18*2*2*2=144 op)
+>>	Bits naar rechts schuiven (dus 144>>3 levert 144/(2*2*2)=18 op)
+[	Low-Byte
+]	High-Byte
+
+Prioriteiten (voorrangregels):
+	( ... ),{ ... }
+	!
+	*,/,\
+	- (negatief maken)
+	+,-
+	<<,>>
+	],[
+	=,<,>,<=,=<,>=,=>,<>,><
+	&
+	^
+	|
+
+De directives:
+
+.equ	Geef een waarde aan een label.
+	.equ kan vervangen worden door =.
+	Voorbeelden:
+CR	.equ	13
+Waarde	=	(1<<Bit)
+Bit	=	5
+
+.set	Geef een waarde aan een label. Het verschil met .equ is dat een
+	label dat met .set een waarde heeft gekregen later weer een
+	andere waarde kan krijgen. De waarde moet onmiddellijk te
+	berekenen zijn.
+	Voorbeelden:
+Count	.set	4
+Vier	.equ	Count
+Count	.set	Count+1
+Vijf	.equ	Count
+
+.macro	Definieer een label. De macrodefinitie eindigt met .endmacro.
+	Voorbeeld:
+
+LoadW	.macro
+	lda	#]{:2}
+	sta	{:1}+1
+	lda	#[{:2}
+	sta	{:1}
+	.endmacro
+
+	Als nu verderop in het programma het volgende staat:
+
+	LoadW	IrqVector,NewIrq
+
+	wordt dit vervangen door:
+
+	lda	#]{NewIrq}
+	sta	{IrqVector}+1
+	lda	#[{NewIrq}
+	sta	{IrqVector}
+
+	In de macrodefinitie kunnen andere macros (die eventueel pas
+	later worden gedefinieerd) en directives voorkomen. (Behalve de
+	directives .macro en .end)
+
+.include Voeg een andere file in. Veel voorkomende definities of veel 
+	 voorkomende stukken programma-code kunnen zo in aparte
+	 include-files worden gezet.
+	 Indien er geen voor Pass2 belangrijke instructies in zitten,
+	 wordt de include-file tijdens Pass2 niet nog eens ingelezen.
+	 Met .nolist en dan na de .include-opdrachten .list kan dit
+	 worden geforceerd, wat handig is als er .set opdrachten in de
+	 include-file voorkomen. Indien er echter programma-code in de
+	 include-file voorkomt, zal het gebruik van .nolist vreemde
+	 fouten veroorzaken!
+	 Op het moment zullen de include-files in de current directory
+	 worden gezocht.
+	 Voorbeelden:
+.include Definities
+.include "Definities"
+.include "df0:include/Definities"
+
+.end	Geef het einde van het programma of van de include-file aan.
+
+.petasc	Geef aan dat van letters de PETASCII-code moet worden genomen.
+	(De C64 ASCII-codes.)
+
+.asc	Geef aan dat van letters de ASCII-code moet worden genomen.
+	(De ASCII-codes die bijv. in GEOS worden gebruikt.)
+
+.byte	Zet byte-waarden in het geheugen.
+	Voorbeelden:
+	.byte	2,3,4
+	.byte	'Hallo daar',CR,0
+	.byte	4+5*(6<<2)
+
+.word	Zet word-waarden in het geheugen (eerst de Low-Byte, daarna de
+	High-Byte).
+	Voorbeelden:
+	.word	$fec2
+	.word	Routine1,Routine2
+	.word	(320/8)*200
+
+.block	Zet bytes met de waarde nul in het geheugen. Het aantal bytes
+	moet onmiddellijk kunnen worden berekend.
+	Voorbeeld:
+Buffer	.block	100
+
+.if	Assembleer het volgende stuk als de expressie achter .if waar
+	(ongelijk aan nul) oplevert. (Als de expressie nog niet te
+	berekenen is, geeft dit niet waar).
+.elif	Als .if niet waar opleverde, en .elif waar wordt het volgende
+	stuk geassembleerd.
+.else	Als .if en .elif niet waar opleverden, wordt het volgende stuk
+	geassembleerd.
+.endif	Einde van het .if-gedeelte.
+.ifdef	Assembleer het volgende stuk als het label dat volgt al wel is
+	gedefinieerd.
+.ifndef	Assembleer het volgende stuk als het label dat volgt nog niet is
+	gedefinieerd.
+
+	Er kunnen maximaal 20 .if-blokken genest worden.
+
+	Voorbeelden:
+
+	.ifndef	Codes
+Codes	=	1
+CR	=	13
+SPACE	=	32
+DEL	=	20
+	.endif
+
+	.ifdef	DEBUG
+	ldx	#0
+loop	lda	Tekst,x
+	beq	verder
+	jsr	chrout
+	inx
+	bne	loop
+Tekst	.byte	'Er gaat iets fout !',0
+verder:
+	.endif
+
+Nederlands	=	1
+Engels		=	2
+Duits		=	3
+	.if	Taal=Nederlands
+	.byte	'Ik ben een computer',0
+	.elif	Taal=Engels
+	.byte	'I am a computer',0
+	.else
+	.byte	'Ich bin ein computer',0
+	.endif
+
+.psect, .dsect en .ramsect
+	Met .psect en .dsect kan aangegeven worden dat er een programma-
+	of data-gedeelte volgt. In principe is er geen verschil tussen
+	programma- en data-gedeeltes, maar bij het linken worden de
+	data-gedeeltes achter de programma-gedeeltes gezet. Op deze
+	manier is het mogelijk om midden in een stukje programma-code
+	een gedeelte met data te zetten.
+	Als er achter .psect en .dsect een adres wordt aangegeven, wordt
+	het volgende stuk geassembleerd alsof het vanaf dat adres in het
+	geheugen staat.
+	Met .ramsect is het mogelijk om geheugen te reserveren aan het
+	einde van het programma voor variabelen en buffers (dit geheugen
+	is geen deel van het programma, maar begint vanaf het eindadres
+	van het programma en heeft dus nog bekende inhoud als het
+	programma is gestart). Door een adres achter .ramsect aan te
+	geven is het mogelijk om deze variabelen op een bepaalde plaats
+	in het geheugen te zetten.
+	Na .ramsect kunnen er dus geen 6510-instructies en directives als
+	.byte etc. komen, omdat deze code in het geheugen zetten. (.block
+	mag wel, maar zal dus geen nullen in het geheugen zetten.)
+
+	Voorbeelden:
+
+	.psect
+SpriteAan:
+	lda	VIC+21
+	ldx	SpriteNummer
+	ora	BitWaarde,x
+	.dsect
+BitWaarde:
+	.byte	1,2,4,8,16,32,64,128
+	.psect
+	sta	VIC+21
+	rts
+
+Routine	=	$8000
+chrout	=	$ffd2
+	.psect
+	ldx	#0
+loop1	lda	Begin,x
+	sta	$8000,x
+	inx
+	cpx	#Einde-Begin
+	bne	loop1
+	jsr	Routine
+	lda	#CR
+	jmp	chrout
+Begin:
+	.psect	Routine
+	ldx	#0
+loop2	lda	Tekst,x
+	beq	Exit
+	jsr	chrout
+	inx
+	bne	loop2
+Exit:	rts
+Tekst:	.byte	'Commodore 64',0
+	.psect
+Einde:
+
+Lengte	=	20
+	.psect
+	LoadW	ptr,Buffer
+	lda	#Lengte
+	jsr	Input
+	jmp	Print
+	.ramsect
+Buffer:	.block	Lengte
+	.psect
+
+	.ramsect $C000
+oldirq	.block	2		;oldirq	= $C000
+kleur	.block	1		;kleur	= $C002
+teller	.block	1		;teller = $C003
+
+.public	Met de linker kunnen meerdere object-files tot een programma
+	worden gelinkt. Om te zorgen dat een label dat in het ene
+	gedeelte is gedefinieerd ook in het andere kan worden gebruikt,
+	moet in beide gedeeltes een regel met .public voorkomen.
+	Voorbeeld:
+
+	Hoofdprogramma.asm
+	.public	ptr
+ptr	=	$fb
+Start:
+	LoadW	ptr,Tekst
+	jsr	Print
+	...
+	rts
+Tekst:	.byte	'Amiga',13,0
+	.public	Print
+	.end
+
+	Uitvoer.asm
+	.public	ptr
+	.public	Print
+Print:
+	ldy	#0
+loop	lda	(ptr),y
+	beq	Exit
+	jsr	chrout
+	iny
+	bne	loop
+Exit:	rts
+	.end
+
+Linker
+------
+
+De syntax van Linker is als volgt:
+
+	Linker adres Prog.obj [Prog2.obj etc.]
+
+De object-files zullen nu worden gelinkt tot het programma Prog. Door
+adres (een decimaal getal, geen expressie) wordt het startadres van het
+programma aangegeven.
